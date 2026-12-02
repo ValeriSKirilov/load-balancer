@@ -1,8 +1,23 @@
 #pragma once
 
+#include <cstddef>
+
 inline constexpr int MAX_EVENTS = 128;
-inline constexpr int MAX_REQUESTS_PER_SEC = 50;
 inline constexpr const char* LISTEN_PORT = "8080";
+
+inline constexpr int MAX_REQUESTS_PER_SEC = 50;
+inline constexpr long long RATE_LIMIT_WINDOW_MS = 1000;
+inline constexpr long long RATE_LIMIT_ENTRY_TTL_MS = 10000;
+
+inline constexpr size_t MAX_REQUEST_BYTES = 8192;
+
+inline constexpr long long REQUEST_HEADER_TIMEOUT_MS = 5000;
+
+inline constexpr int BACKEND_SOCKET_TIMEOUT_S = 2;
+inline constexpr int CLIENT_SEND_TIMEOUT_S = 5;
+
+inline constexpr const char* HEALTH_CHECK_PATH = "/health";
+inline constexpr int HEALTH_CHECK_INTERVAL_MS = 5000;
 
 inline constexpr const char* USAGE =
     "Usage: ./load_balancer <algorithm> <num_threads> <config_file>\n"
@@ -11,7 +26,9 @@ inline constexpr const char* USAGE =
     "  WEIGHTED_RR\n"
     "  LEAST_CONN\n"
     "  LEAST_TIME\n"
-    "  IP_HASH\n";
+    "  IP_HASH\n"
+    "Environment:\n"
+    "  LB_MAX_RPS   per-IP request/second limit (default: 50, 0 = disabled)\n";
 
 inline constexpr const char* INVALID_ALG_ERROR =
     "[ERROR] Invalid load balancing algorithm: \'%s\'.\n"

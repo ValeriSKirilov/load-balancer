@@ -1,6 +1,10 @@
 """Tiny test backend for the load balancer.
 
-Usage: python3 backend.py [PORT]        (default 9001)
+Usage: python3 server.py [PORT] [--delay-ms N]     (PORT default 9001)
+
+  --delay-ms N  extra latency (0-5000 ms) added to every route except /health.
+                Default 0, or the BACKEND_DELAY_MS environment variable. The
+                command-line value wins. Used to build slow/fast backend mixes.
 
 Routes
   /, /fast      ~2 ms response
@@ -11,6 +15,7 @@ Routes
   anything else 404
 """
 
+import os
 import signal
 import sys
 import time
@@ -22,6 +27,7 @@ FAST_DELAY_S = 0.002
 HEAVY_DELAY_S = 0.2
 DEFAULT_SLOW_MS = 500
 MAX_SLOW_MS = 5000
+MAX_EXTRA_DELAY_MS = 5000
 
 
 def parse_port(argv):
@@ -36,7 +42,46 @@ def parse_port(argv):
     return port
 
 
-PORT = parse_port(sys.argv)
+def parse_delay(raw, source):
+    try:
+        delay = int(raw)
+    except ValueError:
+        sys.exit(f"[Backend] Invalid {source} '{raw}': expected an integer")
+    if not 0 <= delay <= MAX_EXTRA_DELAY_MS:
+        sys.exit(
+            f"[Backend] Invalid {source} {delay}: "
+            f"must be between 0 and {MAX_EXTRA_DELAY_MS}"
+        )
+    return delay
+
+
+def parse_args(argv):
+    """Return (port, extra_delay_seconds)."""
+    port_arg = None
+    delay_ms = parse_delay(os.environ.get("BACKEND_DELAY_MS", "0"), "BACKEND_DELAY_MS")
+    args = argv[1:]
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--delay-ms":
+            if i + 1 >= len(args):
+                sys.exit("[Backend] --delay-ms needs a value")
+            delay_ms = parse_delay(args[i + 1], "--delay-ms")
+            i += 2
+        elif arg.startswith("--delay-ms="):
+            delay_ms = parse_delay(arg.split("=", 1)[1], "--delay-ms")
+            i += 1
+        elif arg.startswith("-"):
+            sys.exit(f"[Backend] Unknown option '{arg}'")
+        elif port_arg is None:
+            port_arg = arg
+            i += 1
+        else:
+            sys.exit(f"[Backend] Unexpected argument '{arg}'")
+    return parse_port(["server.py"] + ([port_arg] if port_arg else [])), delay_ms / 1000
+
+
+PORT, EXTRA_DELAY_S = parse_args(sys.argv)
 
 
 class BackendHandler(BaseHTTPRequestHandler):
@@ -60,6 +105,9 @@ class BackendHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+
+        if EXTRA_DELAY_S and url.path != "/health":
+            time.sleep(EXTRA_DELAY_S)
 
         if url.path in ("/", "/fast"):
             time.sleep(FAST_DELAY_S)
@@ -106,7 +154,11 @@ def main():
 
     signal.signal(signal.SIGTERM, stop)
 
-    print(f"[Backend] Listening on port {PORT}...", flush=True)
+    print(
+        f"[Backend] Listening on port {PORT} "
+        f"(extra delay {EXTRA_DELAY_S * 1000:.0f} ms)...",
+        flush=True,
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:

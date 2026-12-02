@@ -52,8 +52,6 @@ std::string strip_accept_headers(const std::string& request) {
 }
 }  // namespace
 
-// TODO
-
 std::string url_decode_once(std::string_view input) {
   std::string result;
   for (size_t i = 0; i < input.size(); ++i) {
@@ -97,7 +95,7 @@ bool inspect_request(const std::string& request) {
       R"((\bUNION\b\s+(?:\bALL\b\s+)?\bSELECT\b)|)"
       R"((;\s*(?:DROP|EXEC|ALTER|TRUNCATE)\b)|)"
       R"((\b(?:SLEEP|pg_sleep|WAITFOR\s+DELAY)\b)|)"
-      R"((['";]\s*(?:--|#))|(\/\*[\s\S]*?\*\/)|)"
+      R"((['";]\s*(?:--|#))|(\/\*)|)"
       R"((<\s*script\b|javascript\s*:)|)"
       R"((\.\.\/|\.\.\\|\/etc\/passwd))",
       std::regex::icase | std::regex::optimize);

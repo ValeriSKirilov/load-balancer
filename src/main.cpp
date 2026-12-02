@@ -8,6 +8,7 @@
 #include "lb/backend_server.hpp"
 #include "lb/config_loader.hpp"
 #include "lb/constants.hpp"
+#include "lb/rate_limiter.hpp"
 #include "lb/server.hpp"
 
 int main(int argc, char* argv[]) {
@@ -59,6 +60,11 @@ int main(int argc, char* argv[]) {
   }
 
   init_wrr_schedule(servers);
+
+  std::cerr << "[INFO] algorithm=" << algorithm_str
+            << " threads=" << num_threads << " backends=" << servers.size()
+            << " rate_limit=" << get_rate_limit() << " req/s per IP"
+            << (get_rate_limit() == 0 ? " (disabled)" : "") << "\n";
 
   return run_server(servers, router, num_threads);
 }

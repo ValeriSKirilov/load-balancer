@@ -10,6 +10,7 @@ std::string HttpResponse::to_raw_string() const {
   }
 
   oss << "Content-Length: " << body.size() << "\r\n";
+  oss << "Connection: close\r\n";
   oss << "\r\n";
 
   oss << body;

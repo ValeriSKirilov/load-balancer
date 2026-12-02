@@ -1,0 +1,326 @@
+{
+  "binary": "build/load_balancer",
+  "passed": 53,
+  "failed": 0,
+  "skipped": 0,
+  "results": [
+    {
+      "group": "basic",
+      "name": "proxied request returns 200 and names the backend",
+      "status": "PASS",
+      "detail": "status=200 backend=9001"
+    },
+    {
+      "group": "basic",
+      "name": "LB-generated responses carry 'Connection: close'",
+      "status": "PASS",
+      "detail": "close"
+    },
+    {
+      "group": "basic",
+      "name": "/lb-metrics is valid JSON with 3 healthy backends",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "basic",
+      "name": "algorithm can be switched at runtime",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "basic",
+      "name": "unknown algorithm is rejected with 400",
+      "status": "PASS",
+      "detail": "400"
+    },
+    {
+      "group": "basic",
+      "name": "480 concurrent requests all succeed",
+      "status": "PASS",
+      "detail": "{200: 480}"
+    },
+    {
+      "group": "basic",
+      "name": "LB_MAX_RPS=0 disables rate limiting (120 rapid requests)",
+      "status": "PASS",
+      "detail": "{200: 120}"
+    },
+    {
+      "group": "waf",
+      "name": "all 10 attack payloads are blocked with 403",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "waf",
+      "name": "6 legitimate requests are not blocked",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "waf",
+      "name": "blocked requests are counted in /lb-metrics",
+      "status": "PASS",
+      "detail": "10"
+    },
+    {
+      "group": "dos",
+      "name": "50 MB header flood is rejected (431) or dropped",
+      "status": "PASS",
+      "detail": "HTTP/1.1 431 Request Header Fields Too Large"
+    },
+    {
+      "group": "dos",
+      "name": "memory stays bounded during the flood (RSS growth < 20 MB)",
+      "status": "PASS",
+      "detail": "0.0 MB"
+    },
+    {
+      "group": "dos",
+      "name": "20 KB header section is rejected with 431",
+      "status": "PASS",
+      "detail": "HTTP/1.1 431 Request Header Fields Too Large"
+    },
+    {
+      "group": "dos",
+      "name": "short header + 20 KB body is rejected with 413",
+      "status": "PASS",
+      "detail": "HTTP/1.1 413 Payload Too Large"
+    },
+    {
+      "group": "dos",
+      "name": "300 KB request does not crash the server",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "dos",
+      "name": "8 KB worst-case regex inputs are answered in < 1.5s each",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "latency",
+      "name": "EWMA reflects 200 ms responses (all backends > 50 ms)",
+      "status": "PASS",
+      "detail": "[201.73, 201.31, 201.96]"
+    },
+    {
+      "group": "latency",
+      "name": "health checks no longer overwrite the EWMA",
+      "status": "PASS",
+      "detail": "[201.73, 201.31, 201.96] -> [201.73, 201.31, 201.96]"
+    },
+    {
+      "group": "slowloris",
+      "name": "60 silent + 5 dripping half-open clients are held",
+      "status": "PASS",
+      "detail": "fds 5 -> 70"
+    },
+    {
+      "group": "slowloris",
+      "name": "silent clients are cut off after the 5 s header deadline",
+      "status": "PASS",
+      "detail": "60/60 closed"
+    },
+    {
+      "group": "slowloris",
+      "name": "byte-dripping clients are cut off too",
+      "status": "PASS",
+      "detail": "5/5 closed"
+    },
+    {
+      "group": "slowloris",
+      "name": "file descriptors are released (back to baseline)",
+      "status": "PASS",
+      "detail": "fds 5 -> 5"
+    },
+    {
+      "group": "slowloris",
+      "name": "normal traffic still works afterwards",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "basic",
+      "name": "graceful SIGINT shutdown, exit code 0, no sanitizer reports",
+      "status": "PASS",
+      "detail": "exit=0 []"
+    },
+    {
+      "group": "slowloris",
+      "name": "requests queued > 5 s behind a busy worker are served, not 408'd",
+      "status": "PASS",
+      "detail": "Counter({200: 8})"
+    },
+    {
+      "group": "slowloris",
+      "name": "shutdown clean (queue-wait scenario)",
+      "status": "PASS",
+      "detail": "exit=0 []"
+    },
+    {
+      "group": "algorithms",
+      "name": "ROUND_ROBIN spreads 60 requests evenly (20/20/20)",
+      "status": "PASS",
+      "detail": "{'9001': 20, '9002': 20, '9003': 20}"
+    },
+    {
+      "group": "algorithms",
+      "name": "WEIGHTED_RR with weights 3:1:1 gives 60/20/20",
+      "status": "PASS",
+      "detail": "{'9001': 60, '9002': 20, '9003': 20}"
+    },
+    {
+      "group": "algorithms",
+      "name": "IP_HASH: one client IP always lands on one backend",
+      "status": "PASS",
+      "detail": "{'9003': 30}"
+    },
+    {
+      "group": "algorithms",
+      "name": "IP_HASH: 10 client IPs are sticky and use several backends",
+      "status": "PASS",
+      "detail": "3 distinct backends, sticky=True, valid=True"
+    },
+    {
+      "group": "algorithms",
+      "name": "LEAST_CONN serves sequential requests without errors",
+      "status": "PASS",
+      "detail": "{'9001': 30}"
+    },
+    {
+      "group": "algorithms",
+      "name": "LEAST_TIME serves sequential requests without errors",
+      "status": "PASS",
+      "detail": "{'9002': 28, '9003': 2}"
+    },
+    {
+      "group": "algorithms",
+      "name": "graceful SIGINT shutdown, exit code 0, no sanitizer reports",
+      "status": "PASS",
+      "detail": "exit=0 []"
+    },
+    {
+      "group": "failover",
+      "name": "one backend down: all 40 requests still succeed (retry)",
+      "status": "PASS",
+      "detail": "{200: 40}"
+    },
+    {
+      "group": "failover",
+      "name": "the dead backend is reported as unhealthy",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "failover",
+      "name": "all backends down: clients get 503, not a hang",
+      "status": "PASS",
+      "detail": "503"
+    },
+    {
+      "group": "failover",
+      "name": "backends restarted: service recovers within one health period",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "failover",
+      "name": "shutdown clean after failover scenario",
+      "status": "PASS",
+      "detail": "exit=0 []"
+    },
+    {
+      "group": "proxy",
+      "name": "active health check detects a hung backend (TCP open, no HTTP)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "proxy",
+      "name": "traffic avoids the hung backend",
+      "status": "PASS",
+      "detail": "{200: 20}"
+    },
+    {
+      "group": "proxy",
+      "name": "shutdown clean (hung-backend scenario)",
+      "status": "PASS",
+      "detail": "exit=0 []"
+    },
+    {
+      "group": "proxy",
+      "name": "no retry after bytes were already sent (exactly one response)",
+      "status": "PASS",
+      "detail": "1 status lines"
+    },
+    {
+      "group": "proxy",
+      "name": "shutdown clean (partial-response scenario)",
+      "status": "PASS",
+      "detail": "exit=0 []"
+    },
+    {
+      "group": "proxy",
+      "name": "no double close() when a client resets mid-response",
+      "status": "PASS",
+      "detail": "0 close() calls failed with EBADF"
+    },
+    {
+      "group": "ratelimit",
+      "name": "limit 50 req/s: 50 pass, the rest get 429",
+      "status": "PASS",
+      "detail": "{200: 50, 429: 70} in 0.35s"
+    },
+    {
+      "group": "ratelimit",
+      "name": "the limit resets after the 1 s window",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "ratelimit",
+      "name": "/lb-metrics is exempt from rate limiting",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "ratelimit",
+      "name": "shutdown clean (rate-limit scenario)",
+      "status": "PASS",
+      "detail": "exit=0 []"
+    },
+    {
+      "group": "cli",
+      "name": "invalid algorithm name exits non-zero",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "cli",
+      "name": "thread count 0 exits non-zero",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "cli",
+      "name": "thread count 65 exits non-zero",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "cli",
+      "name": "non-numeric thread count exits non-zero",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "group": "cli",
+      "name": "missing config file exits non-zero",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

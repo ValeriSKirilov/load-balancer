@@ -5,6 +5,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <cerrno>
 #include <csignal>
 #include <iostream>
@@ -20,6 +21,8 @@
 std::atomic<bool> server_running{true};
 
 namespace {
+
+constexpr int SWEEP_INTERVAL_MS = 500;
 
 void handle_signal(int signal) {
   if (signal == SIGINT || signal == SIGTERM) {
@@ -120,13 +123,13 @@ void accept_client(int listen_fd, int epoll_fd) {
 
     ClientContext* client_ctx =
         new ClientContext{client_fd, "", client_ip, current_time_ms()};
+    register_client(client_ctx);
     struct epoll_event client_ev {};
     client_ev.events = EPOLLIN | EPOLLET | EPOLLONESHOT;
     client_ev.data.ptr = client_ctx;
     if (epoll_ctl(epoll_fd, EPOLL_CTL_ADD, client_fd, &client_ev) == -1) {
       std::cerr << "[ERROR] Failed to add client socket to epoll.\n";
-      close(client_fd);
-      delete client_ctx;
+      destroy_client(client_ctx);
     }
   }
 }
@@ -167,6 +170,7 @@ int run_server(std::vector<BackendServer>& servers, RouterFunc router,
   std::thread health_thread = start_health_thread(servers, server_running);
 
   struct epoll_event events[MAX_EVENTS];
+  long long last_sweep_ms = current_time_ms();
 
   while (server_running) {
     int nfds = epoll_wait(epoll_fd, events, MAX_EVENTS, 1000);
@@ -185,14 +189,20 @@ int run_server(std::vector<BackendServer>& servers, RouterFunc router,
       if (ctx->client_fd == listen_fd) {
         accept_client(listen_fd, epoll_fd);
       } else if (events[i].events & EPOLLERR || events[i].events & EPOLLHUP) {
-        std::cerr << "[ERROR] Epoll error on fd: " << ctx->client_fd << "\n";
-        close(ctx->client_fd);
-        delete ctx;
+        ctx->in_worker.load(std::memory_order_acquire);
+        destroy_client(ctx);
       } else if (events[i].events & EPOLLIN) {
+        ctx->in_worker.exchange(true, std::memory_order_acq_rel);
         pool->enqueue([ctx, &servers, router, epoll_fd] {
           handle_client(ctx, servers, router, epoll_fd);
         });
       }
+    }
+
+    const long long now = current_time_ms();
+    if (now - last_sweep_ms >= SWEEP_INTERVAL_MS) {
+      expire_stale_clients();
+      last_sweep_ms = now;
     }
   }
 
@@ -200,6 +210,7 @@ int run_server(std::vector<BackendServer>& servers, RouterFunc router,
     health_thread.join();
   }
   pool.reset();
+  destroy_all_clients();
   close(listen_fd);
   close(epoll_fd);
 

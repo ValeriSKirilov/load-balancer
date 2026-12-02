@@ -108,7 +108,8 @@ int least_time(const std::vector<BackendServer>& servers, const std::string&) {
     if (!servers[i].is_healthy.load(std::memory_order_relaxed)) continue;
 
     long long curr_latency =
-        servers[i].avg_latency_time.load(std::memory_order_relaxed);
+        servers[i].avg_latency_us.load(std::memory_order_relaxed);
+    if (curr_latency < 1) curr_latency = 1;
     int curr_conn =
         servers[i].active_connections.load(std::memory_order_relaxed);
     long long score = curr_latency * (curr_conn + 1);

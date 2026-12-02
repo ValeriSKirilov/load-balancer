@@ -36,6 +36,6 @@ BackendServer::BackendServer(BackendServer&& other) noexcept
       active_connections(
           other.active_connections.load(std::memory_order_relaxed)),
       is_healthy(other.is_healthy.load(std::memory_order_relaxed)),
-      avg_latency_time(other.avg_latency_time.load(std::memory_order_relaxed)),
+      avg_latency_us(other.avg_latency_us.load(std::memory_order_relaxed)),
       last_response_time(
           other.last_response_time.load(std::memory_order_relaxed)) {}

@@ -14,7 +14,7 @@ struct alignas(64) BackendServer {
 
   std::atomic<int> active_connections{0};
   std::atomic<bool> is_healthy{true};
-  std::atomic<long long> avg_latency_time{1};
+  std::atomic<long long> avg_latency_us{0};
   std::atomic<long long> last_response_time{0};
 
   BackendServer(const std::string& server_ip, int server_port,

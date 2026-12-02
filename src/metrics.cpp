@@ -1,13 +1,15 @@
 #include "lb/metrics.hpp"
 
 #include <atomic>
+#include <iomanip>
+#include <ios>
 #include <sstream>
 
 #include "lb/algorithms.hpp"
 
 namespace {
 std::atomic<long long> blocked_attacks{0};
-}
+}  // namespace
 
 void record_blocked_attack() {
   blocked_attacks.fetch_add(1, std::memory_order_relaxed);
@@ -31,8 +33,9 @@ std::string build_metrics_json(const std::vector<BackendServer>& servers) {
                                                                   : "false")
         << ", " << "\"active_connections\": "
         << servers[i].active_connections.load(std::memory_order_relaxed) << ", "
-        << "\"avg_latency_ms\": "
-        << servers[i].avg_latency_time.load(std::memory_order_relaxed) << "}";
+        << "\"avg_latency_ms\": " << std::fixed << std::setprecision(2)
+        << servers[i].avg_latency_us.load(std::memory_order_relaxed) / 1000.0
+        << std::defaultfloat << "}";
 
     if (i + 1 < servers.size()) {
       oss << ",";

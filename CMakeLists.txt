@@ -31,6 +31,7 @@ add_library(lb_core STATIC
   src/proxy.cpp
   src/client_handler.cpp
   src/server.cpp
+  src/lua_engine.cpp
 )
 
 target_include_directories(lb_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -58,4 +59,12 @@ option(LB_TSAN "Enable ThreadSanitizer" OFF)
 if(LB_TSAN)
   target_compile_options(lb_core PUBLIC -fsanitize=thread -fno-omit-frame-pointer)
   target_link_options(lb_core PUBLIC -fsanitize=thread)
+endif()
+
+option(LB_LUA "Enable embedded Lua 5.4 scripting" ON)
+if(LB_LUA)
+  find_package(Lua 5.4 REQUIRED)
+  target_include_directories(lb_core PRIVATE ${LUA_INCLUDE_DIR})
+  target_link_libraries(lb_core PUBLIC ${LUA_LIBRARIES})
+  target_compile_definitions(lb_core PUBLIC LB_ENABLE_LUA=1)
 endif()

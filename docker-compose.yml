@@ -28,6 +28,10 @@ services:
 
   load_balancer:
     build: .
+    volumes:
+      - ./scripts:/app/scripts
+    environment:
+      - LB_LUA_SCRIPT=${LB_LUA_SCRIPT:-}
     command: sh -c "sleep 1 && ./build/load_balancer ${ALGO:-ROUND_ROBIN} ${THREADS:-4} ${CONF:-backend.docker.conf}"
     ports:
       - "8080:8080"

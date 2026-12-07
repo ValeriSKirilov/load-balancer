@@ -1,6 +1,7 @@
 *.log
 build/
 build_*/
+build-*/
 bench/tmp/
 __pycache__/
 *.pyc

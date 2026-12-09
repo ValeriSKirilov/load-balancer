@@ -38,7 +38,7 @@ bool init_lua_scripts(const std::string& comma_separated_paths);
 
 bool lua_has_on_request();
 bool lua_has_on_response();
-bool lua_has_algorithms(const std::string& name);
+bool lua_has_algorithm(const std::string& name);
 std::vector<std::string> lua_get_algorithm_names();
 
 LuaRequestDecision run_lua_on_request(const LuaRequest& req);

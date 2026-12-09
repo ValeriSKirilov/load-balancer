@@ -10,6 +10,8 @@
 #include <sstream>
 #include <unordered_set>
 
+#include "lb/string_utils.hpp"
+
 namespace {
 
 constexpr size_t MAX_LUA_MEM = 4 * 1024 * 1024;
@@ -89,26 +91,12 @@ void* capped_alloc(void* ud, void* ptr, size_t osize, size_t nsize) {
   return new_ptr;
 }
 
-std::string trim(const std::string& str) {
-  size_t start = 0;
-  while (start < str.size() &&
-         std::isspace(static_cast<unsigned char>(str[start]))) {
-    ++start;
-  }
-  size_t end = str.size();
-  while (end > start &&
-         std::isspace(static_cast<unsigned char>(str[end - 1]))) {
-    --end;
-  }
-  return str.substr(start, end - start);
-}
-
 std::vector<std::string> split_paths(const std::string& csv) {
   std::vector<std::string> paths;
   std::istringstream ss(csv);
   std::string path;
   while (std::getline(ss, path, ',')) {
-    std::string trimmed_path = trim(path);
+    std::string trimmed_path = trim_ws(path);
     if (!trimmed_path.empty()) {
       paths.push_back(trimmed_path);
     }

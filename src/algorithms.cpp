@@ -6,6 +6,8 @@
 #include <map>
 #include <mutex>
 
+#include "lb/lua_engine.hpp"
+
 namespace {
 
 std::atomic<unsigned int> rr_index{0};
@@ -161,14 +163,21 @@ RouterFunc get_algorithm(const std::string& name) {
 }
 
 bool set_active_algorithm(const std::string& name) {
-  RouterFunc func = get_algorithm(name);
-  if (!func) {
-    return false;
+  if (RouterFunc func = get_algorithm(name)) {
+    std::lock_guard<std::mutex> lock(algo_mutex);
+    active_algo_name = name;
+    active_algo_func = std::move(func);
+    return true;
   }
-  std::lock_guard<std::mutex> lock(algo_mutex);
-  active_algo_name = name;
-  active_algo_func = func;
-  return true;
+
+  if (lua_has_algorithm(name)) {
+    std::lock_guard<std::mutex> lock(algo_mutex);
+    active_algo_name = name;
+    active_algo_func = nullptr;
+    return true;
+  }
+
+  return false;
 }
 
 std::string get_active_algorithm_name() {
@@ -176,14 +185,35 @@ std::string get_active_algorithm_name() {
   return active_algo_name;
 }
 
+bool is_active_algorithm_lua() {
+  std::lock_guard<std::mutex> lock(algo_mutex);
+  return active_algo_func == nullptr;
+}
+
 int route_with_active_algorithm(const std::vector<BackendServer>& servers,
-                                const std::string& client_ip) {
+                                const std::string& client_ip,
+                                const LuaRequest* lua_req) {
   RouterFunc func;
+  std::string lua_algo_name;
   {
     std::lock_guard<std::mutex> lock(algo_mutex);
     func = active_algo_func;
+    if (!func) {
+      lua_algo_name = active_algo_name;
+    }
   }
-  return func(servers, client_ip);
+
+  if (func) {
+    return func(servers, client_ip);
+  }
+
+  if (lua_req != nullptr) {
+    return run_lua_algorithm(lua_algo_name, *lua_req, servers);
+  }
+
+  LuaRequest fallback_req;
+  fallback_req.client_ip = client_ip;
+  return run_lua_algorithm(lua_algo_name, fallback_req, servers);
 }
 
 void init_wrr_schedule(const std::vector<BackendServer>& servers) {

@@ -16,10 +16,12 @@
 #include "lb/algorithms.hpp"
 #include "lb/constants.hpp"
 #include "lb/http_response.hpp"
+#include "lb/lua_engine.hpp"
 #include "lb/metrics.hpp"
 #include "lb/net_utils.hpp"
 #include "lb/proxy.hpp"
 #include "lb/rate_limiter.hpp"
+#include "lb/string_utils.hpp"
 #include "lb/time_utils.hpp"
 #include "lb/waf.hpp"
 
@@ -109,6 +111,102 @@ void update_latency_ewma(BackendServer& server, long long sample_us) {
     new_value = std::max(1LL, new_value);
   } while (!server.avg_latency_us.compare_exchange_weak(
       old_value, new_value, std::memory_order_relaxed));
+}
+
+LuaRequest parse_lua_request(const std::string& raw,
+                             const std::string& client_ip) {
+  LuaRequest req;
+  req.client_ip = client_ip;
+
+  const size_t header_end = raw.find("\r\n\r\n");
+  const size_t limit =
+      (header_end == std::string::npos) ? raw.size() : header_end;
+
+  const size_t line_end = raw.find("\r\n");
+  const size_t req_line_end =
+      (line_end == std::string::npos || line_end > limit) ? limit : line_end;
+  const std::string req_line = raw.substr(0, req_line_end);
+
+  const size_t sp1 = req_line.find(' ');
+  if (sp1 != std::string::npos) {
+    req.method = req_line.substr(0, sp1);
+    const size_t sp2 = req_line.find(' ', sp1 + 1);
+    if (sp2 != std::string::npos) {
+      req.path = req_line.substr(sp1 + 1, sp2 - sp1 - 1);
+    } else {
+      req.path = req_line.substr(sp1 + 1);
+    }
+  }
+
+  if (line_end == std::string::npos || line_end >= limit) {
+    return req;
+  }
+
+  size_t pos = line_end + 2;
+  while (pos < limit) {
+    size_t next = raw.find("\r\n", pos);
+    if (next == std::string::npos || next > limit) {
+      next = limit;
+    }
+
+    const std::string line = raw.substr(pos, next - pos);
+    const size_t colon = line.find(':');
+    if (colon != std::string::npos) {
+      const std::string key = to_lower_copy(trim_ws(line.substr(0, colon)));
+      const std::string val = trim_ws(line.substr(colon + 1));
+      if (!key.empty()) {
+        auto it = req.headers.find(key);
+        if (it != req.headers.end()) {
+          it->second += ", " + val;
+        } else {
+          req.headers.emplace(std::move(key), std::move(val));
+        }
+      }
+    }
+
+    pos = next + 2;
+  }
+
+  return req;
+}
+
+const char* reason_phrase_for_status(int status_code) {
+  switch (status_code) {
+    case 200:
+      return "OK";
+    case 201:
+      return "Created";
+    case 204:
+      return "No Content";
+    case 301:
+      return "Moved Permanently";
+    case 302:
+      return "Found";
+    case 400:
+      return "Bad Request";
+    case 401:
+      return "Unauthorized";
+    case 403:
+      return "Forbidden";
+    case 404:
+      return "Not Found";
+    case 405:
+      return "Method Not Allowed";
+    case 408:
+      return "Request Timeout";
+    case 413:
+      return "Payload Too Large";
+    case 429:
+      return "Too Many Requests";
+    case 500:
+      return "Internal Server Error";
+    case 502:
+      return "Bad Gateway";
+    case 503:
+      return "Service Unavailable";
+    default:
+      return "Response";
+  }
 }
 
 }  // namespace
@@ -297,11 +395,51 @@ void handle_client(ClientContext* ctx, std::vector<BackendServer>& servers,
     return;
   }
 
+  const bool need_lua_req = lua_has_on_request() || lua_has_on_response() ||
+                            is_active_algorithm_lua();
+
+  LuaRequest lua_req;
+  int pinned_backend = -1;
+
+  if (need_lua_req) {
+    lua_req = parse_lua_request(ctx->request_buffer, ctx->client_ip);
+  }
+
+  if (lua_has_on_request()) {
+    LuaRequestDecision decision = run_lua_on_request(lua_req);
+    if (decision.action == LuaAction::BLOCK) {
+      if (decision.status_code >= 400) {
+        record_blocked_attack();
+      }
+      respond_and_close(
+          ctx,
+          HttpResponse{decision.status_code,
+                       reason_phrase_for_status(decision.status_code),
+                       {{"Access-Control-Allow-Origin", "*"}},
+                       decision.body},
+          "lua on_request block");
+      return;
+    }
+    if (decision.action == LuaAction::ROUTE) {
+      pinned_backend = decision.backend_idx;
+    }
+  }
+
   bool forwarded_successfuly = false;
   const size_t max_retries = servers.size();
 
   for (size_t attempts = 0; attempts < max_retries; ++attempts) {
-    int backend_idx = route_with_active_algorithm(servers, ctx->client_ip);
+    int backend_idx = -1;
+    if (attempts == 0 && pinned_backend >= 0 &&
+        static_cast<size_t>(pinned_backend) < servers.size() &&
+        servers[static_cast<size_t>(pinned_backend)].is_healthy.load(
+            std::memory_order_relaxed)) {
+      backend_idx = pinned_backend;
+    } else {
+      backend_idx = route_with_active_algorithm(
+          servers, ctx->client_ip, need_lua_req ? &lua_req : nullptr);
+    }
+
     if (backend_idx == -1) {
       break;
     }
@@ -311,7 +449,8 @@ void handle_client(ClientContext* ctx, std::vector<BackendServer>& servers,
 
     const long long start_us = current_time_us();
     bool ok = forward_to_backend(ctx->client_fd, ctx->request_buffer,
-                                 servers[backend_idx]);
+                                 servers[backend_idx], backend_idx,
+                                 need_lua_req ? &lua_req : nullptr);
     const long long end_us = current_time_us();
 
     servers[backend_idx].active_connections.fetch_sub(

@@ -254,6 +254,7 @@ void push_response_table(lua_State* L, const LuaResponse& res) {
   lua_pushinteger(L, res.backend_idx);
   lua_setfield(L, -2, "backend_idx");
 
+  lua_newtable(L);
   for (const auto& [key, val] : res.headers) {
     lua_pushlstring(L, val.data(), val.size());
     lua_setfield(L, -2, key.data());

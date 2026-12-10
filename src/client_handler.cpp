@@ -371,6 +371,19 @@ void handle_client(ClientContext* ctx, std::vector<BackendServer>& servers,
     return;
   }
 
+  if (ctx->request_buffer.rfind("OPTIONS ", 0) == 0) {
+    respond_and_close(ctx,
+                      HttpResponse{204,
+                                   "No Content",
+                                   {{"Access-Control-Allow-Origin", "*"},
+                                    {"Access-Control-Allow-Methods",
+                                     "GET, POST, PUT, DELETE, OPTIONS"},
+                                    {"Access-Control-Allow-Headers", "*"}},
+                                   ""},
+                      "CORS preflight");
+    return;
+  }
+
   if (is_rate_limited(ctx->client_ip)) {
     record_blocked_attack();
     respond_and_close(

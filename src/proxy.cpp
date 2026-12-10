@@ -41,7 +41,7 @@ int parse_status_code(const std::string& status_line) {
     return 0;
   }
   const size_t space = status_line.find(' ');
-  if (space == std::string::npos || space + 4 >= status_line.size()) {
+  if (space == std::string::npos || space + 4 > status_line.size()) {
     return 0;
   }
   int code = 0;
@@ -117,20 +117,6 @@ std::string apply_response_mutations(const std::string& raw_head,
     }
   }
 
-  std::string patched;
-  patched.reserve(raw_head.size() + 128);
-  patched += status_line;
-  patched += "\r\n";
-
-  for (const auto& [orig_key, val] : headers) {
-    if (drop_keys.count(to_lower_copy(orig_key)) == 0) {
-      patched += orig_key;
-      patched += ": ";
-      patched += val;
-      patched += "\r\n";
-    }
-  }
-
   std::vector<std::pair<std::string, std::string>> final_sets;
   for (const auto& [name, val] : mutation.set_headers) {
     const std::string clean_name = trim_ws(name);
@@ -146,14 +132,52 @@ std::string apply_response_mutations(const std::string& raw_head,
     bool updated = false;
     for (auto& existing : final_sets) {
       if (to_lower_copy(existing.first) == lower) {
-        existing.first = name;
+        existing.first = clean_name;
         existing.second = val;
         updated = true;
         break;
       }
     }
     if (!updated) {
-      final_sets.emplace_back(name, val);
+      final_sets.emplace_back(clean_name, val);
+    }
+  }
+
+  const bool lua_touched_expose =
+      drop_keys.count("access-control-expose-headers") != 0;
+
+  if (!lua_touched_expose && !final_sets.empty()) {
+    std::string existing_expose;
+    for (const auto& [orig_key, val] : headers) {
+      if (to_lower_copy(orig_key) == "access-control-expose-headers") {
+        if (!existing_expose.empty()) existing_expose += ", ";
+        existing_expose += val;
+      }
+    }
+
+    if (!existing_expose.empty()) {
+      std::string merged = existing_expose;
+      for (const auto& [name, val] : final_sets) {
+        if (to_lower_copy(name) == "access-control-allow-origin") continue;
+        merged += ", " + name;
+      }
+      final_sets.emplace_back("Access-Control-Expose-Headers",
+                              std::move(merged));
+      drop_keys.insert("access-control-expose-headers");
+    }
+  }
+
+  std::string patched;
+  patched.reserve(raw_head.size() + 128);
+  patched += status_line;
+  patched += "\r\n";
+
+  for (const auto& [orig_key, val] : headers) {
+    if (drop_keys.count(to_lower_copy(orig_key)) == 0) {
+      patched += orig_key;
+      patched += ": ";
+      patched += val;
+      patched += "\r\n";
     }
   }
 
